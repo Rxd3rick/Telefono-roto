@@ -1,0 +1,15 @@
+{
+  "name": "telefono-roto-server",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Servidor en tiempo real para Teléfono Roto Ilustrado",
+  "main": "index.js",
+  "scripts": {
+    "start": "node index.js"
+  },
+  "dependencies": {
+    "cors": "^2.8.5",
+    "express": "^4.21.2",
+    "socket.io": "^4.8.1"
+  }
+}
