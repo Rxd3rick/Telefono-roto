@@ -559,10 +559,20 @@ button:disabled {
   color: #765eb0;
   font-size: .73rem;
   font-weight: 900;
+  white-space: nowrap;
 }
 
 .copy-button:hover {
   background: #ebe3ff;
+}
+
+.invite-note {
+  max-width: 360px;
+  margin: .7rem 0 0;
+  color: #a17b48;
+  font-size: .69rem;
+  font-weight: 700;
+  line-height: 1.55;
 }
 
 .lobby-rules {

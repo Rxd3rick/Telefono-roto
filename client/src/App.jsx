@@ -2,8 +2,13 @@ import { useEffect, useRef, useState } from 'react'
 import { io } from 'socket.io-client'
 import DrawingCanvas from './components/DrawingCanvas.jsx'
 
-const SERVER_URL = import.meta.env.VITE_SERVER_URL || 'http://localhost:3001'
 const AVATARS = ['🐸', '🦊', '🐻', '🐼', '🐙', '🦄', '🐝', '🐧']
+
+function getInviteCode() {
+  if (typeof window === 'undefined') return ''
+  const code = new URLSearchParams(window.location.search).get('room')
+  return code && /^[A-Z]{4}$/i.test(code) ? code.toUpperCase() : ''
+}
 
 function request(socket, event, payload = {}) {
   return new Promise((resolve, reject) => {
@@ -97,8 +102,8 @@ function App() {
   const [playerId, setPlayerId] = useState(null)
   const [name, setName] = useState('')
   const [avatar, setAvatar] = useState(AVATARS[0])
-  const [joinCode, setJoinCode] = useState('')
-  const [roomMode, setRoomMode] = useState('create')
+  const [joinCode, setJoinCode] = useState(getInviteCode)
+  const [roomMode, setRoomMode] = useState(() => getInviteCode() ? 'join' : 'create')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const [phrase, setPhrase] = useState('')
@@ -116,7 +121,7 @@ function App() {
   const [copied, setCopied] = useState(false)
 
   useEffect(() => {
-    const socket = io(SERVER_URL)
+    const socket = io()
     socketRef.current = socket
 
     socket.on('connect', () => {
@@ -259,13 +264,32 @@ function App() {
     }
   }
 
-  async function copyRoomCode() {
+  async function shareRoomInvite() {
+    const inviteUrl = new URL(window.location.href)
+    inviteUrl.searchParams.set('room', room.code)
+    const shareData = {
+      title: 'Teléfono Roto Ilustrado',
+      text: `Únete a mi sala con el código ${room.code}`,
+      url: inviteUrl.toString(),
+    }
+
     try {
-      await navigator.clipboard.writeText(room.code)
+      if (navigator.share) {
+        await navigator.share(shareData)
+        setCopied(true)
+        window.setTimeout(() => setCopied(false), 1800)
+        return
+      }
+    } catch (shareError) {
+      if (shareError.name === 'AbortError') return
+    }
+
+    try {
+      await navigator.clipboard.writeText(inviteUrl.toString())
       setCopied(true)
       window.setTimeout(() => setCopied(false), 1800)
     } catch {
-      setError('No se pudo copiar el código. Puedes seleccionarlo y copiarlo manualmente.')
+      setError(`No se pudo compartir el enlace. Comparte manualmente el código ${room.code}.`)
     }
   }
 
@@ -399,10 +423,13 @@ function App() {
                   <p className="card-kicker">CÓDIGO PARA COMPARTIR</p>
                   <p className="share-code">{room.code}</p>
                 </div>
-                <button type="button" className="copy-button" onClick={copyRoomCode} aria-label="Copiar código de sala">
-                  {copied ? '✓ Copiado' : '▢ Copiar'}
+                <button type="button" className="copy-button" onClick={shareRoomInvite} aria-label="Compartir invitación a la sala">
+                  {copied ? '✓ ¡Listo!' : '↗ Compartir enlace'}
                 </button>
               </div>
+              {['localhost', '127.0.0.1', '::1'].includes(window.location.hostname) && (
+                <p className="invite-note">Para que otras personas se conecten, abre esta app desde una dirección accesible para ellas. “localhost” solo funciona en tu propio equipo.</p>
+              )}
               <div className="lobby-rules">
                 <span>👥 {room.players.length}/12 jugadores</span>
                 <span>⏱ Dibujo 45 s · Adivinanza 30 s</span>

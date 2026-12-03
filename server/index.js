@@ -1,11 +1,13 @@
 const crypto = require('node:crypto');
 const http = require('node:http');
+const path = require('node:path');
 const cors = require('cors');
 const express = require('express');
 const { Server } = require('socket.io');
 
 const PORT = Number(process.env.PORT) || 3001;
 const CLIENT_ORIGIN = process.env.CLIENT_ORIGIN || '*';
+const CLIENT_DIST = path.resolve(__dirname, '..', 'client', 'dist');
 const DRAW_DURATION_MS = 45_000;
 const GUESS_DURATION_MS = 30_000;
 const MAX_PLAYERS = 12;
@@ -17,6 +19,19 @@ const app = express();
 app.use(cors({ origin: CLIENT_ORIGIN }));
 app.get('/health', (_request, response) => {
   response.json({ status: 'ok' });
+});
+app.use(express.static(CLIENT_DIST));
+app.get('*', (request, response, next) => {
+  if (
+    request.path === '/api' ||
+    request.path.startsWith('/api/') ||
+    request.path === '/socket.io' ||
+    request.path.startsWith('/socket.io/')
+  ) {
+    next();
+    return;
+  }
+  response.sendFile(path.join(CLIENT_DIST, 'index.html'));
 });
 
 const server = http.createServer(app);
