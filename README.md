@@ -14,4 +14,4 @@ El cliente React está en `client/` y usa Vite, Tailwind CSS y `socket.io-client
 
 ## Despliegue en Render
 
-Configura un único servicio web con el directorio raíz del repositorio, comando de compilación `npm run build` y comando de inicio `npm start`. La compilación instala las dependencias bloqueadas de ambos proyectos, crea `client/dist` y comprueba la sintaxis del servidor. El servidor escucha en `process.env.PORT` (o en `3001` localmente) y sirve el cliente compilado.
+Configura un único servicio web con el directorio raíz del repositorio, comando de compilación `npm run build` y comando de inicio `npm start`. `render.yaml` incluye esta configuración y la comprobación de salud en `/health`. La compilación instala las dependencias bloqueadas de ambos proyectos, crea `client/dist` y comprueba la sintaxis del servidor. El servidor escucha en `process.env.PORT` (o en `3001` localmente) y sirve el cliente compilado.

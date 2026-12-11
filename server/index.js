@@ -36,7 +36,8 @@ app.get('*', (request, response, next) => {
 
 const server = http.createServer(app);
 const io = new Server(server, {
-  cors: { origin: CLIENT_ORIGIN }
+  cors: { origin: CLIENT_ORIGIN },
+  maxHttpBufferSize: 1e7
 });
 const rooms = new Map();
 
@@ -225,7 +226,10 @@ io.on('connection', (socket) => {
       return;
     }
     if (room.players.size >= MAX_PLAYERS) {
-      respond(socket, acknowledgement, 'room:join', { ok: false, error: 'La sala está llena.' });
+      respond(socket, acknowledgement, 'room:join', {
+        ok: false,
+        error: `Sala llena: máximo ${MAX_PLAYERS} jugadores.`
+      });
       return;
     }
 

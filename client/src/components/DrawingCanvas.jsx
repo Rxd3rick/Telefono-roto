@@ -1,7 +1,7 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useImperativeHandle, useRef, useState } from 'react'
 
-const WIDTH = 900
-const HEIGHT = 560
+const WIDTH = 640
+const HEIGHT = 400
 const COLORS = ['#22243a', '#f05b4f', '#f4ad35', '#48a979', '#4285d4', '#9564c8', '#e879a8', '#ffffff']
 const BRUSH_SIZES = [4, 10, 20]
 
@@ -23,7 +23,7 @@ function drawStroke(context, stroke) {
   context.stroke()
 }
 
-function DrawingCanvas({ initialDrawing, onChange, readOnly = false }) {
+function DrawingCanvas({ initialDrawing, onChange, readOnly = false, drawingRef }) {
   const canvasRef = useRef(null)
   const draftRef = useRef(null)
   const strokesRef = useRef(initialDrawing?.strokes || [])
@@ -32,14 +32,32 @@ function DrawingCanvas({ initialDrawing, onChange, readOnly = false }) {
   const [brushSize, setBrushSize] = useState(BRUSH_SIZES[1])
   const [eraser, setEraser] = useState(false)
 
+  useImperativeHandle(drawingRef, () => ({
+    exportDrawing() {
+      const canvas = canvasRef.current
+      if (!canvas) throw new Error('No se pudo acceder al lienzo.')
+      const webp = canvas.toDataURL('image/webp', 0.6)
+      const imageData = webp.startsWith('data:image/webp;')
+        ? webp
+        : canvas.toDataURL('image/jpeg', 0.6)
+      return { width: WIDTH, height: HEIGHT, imageData }
+    },
+  }), [])
+
   useEffect(() => {
     const canvas = canvasRef.current
     if (!canvas) return
     const context = canvas.getContext('2d')
     context.fillStyle = '#ffffff'
     context.fillRect(0, 0, WIDTH, HEIGHT)
-    strokes.forEach((stroke) => drawStroke(context, stroke))
-  }, [strokes])
+    if (typeof initialDrawing?.imageData === 'string') {
+      const image = new Image()
+      image.onload = () => context.drawImage(image, 0, 0, WIDTH, HEIGHT)
+      image.src = initialDrawing.imageData
+    } else {
+      strokes.forEach((stroke) => drawStroke(context, stroke))
+    }
+  }, [initialDrawing, strokes])
 
   function pointFromEvent(event) {
     const rect = canvasRef.current.getBoundingClientRect()

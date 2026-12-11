@@ -80,8 +80,11 @@ function PlayerAvatar({ avatar, large = false }) {
 }
 
 function DrawingPrompt({ entry }) {
-  if (!entry) return null
+  if (!entry) return <p className="text-sm font-semibold text-slate-400">Paso sin contenido disponible.</p>
   if (entry.type === 'drawing') {
+    if (!entry.content || (typeof entry.content !== 'object')) {
+      return <p className="text-sm font-semibold text-slate-400">Dibujo no disponible.</p>
+    }
     return (
       <div className="prompt-art">
         <DrawingCanvas key={entry.createdAt} initialDrawing={entry.content} readOnly />
@@ -89,7 +92,10 @@ function DrawingPrompt({ entry }) {
     )
   }
   if (entry.type === 'skipped') {
-    return <p className="text-sm font-semibold text-slate-400">Este paso se quedó en blanco.</p>
+    return <p className="text-sm font-semibold text-slate-400">La pista anterior quedó en blanco. Puedes continuar igualmente.</p>
+  }
+  if (typeof entry.content !== 'string' || !entry.content.trim()) {
+    return <p className="text-sm font-semibold text-slate-400">Frase no disponible.</p>
   }
   return <p className="prompt-phrase">“{entry.content}”</p>
 }
@@ -116,9 +122,8 @@ function App() {
   const [drawing, setDrawing] = useState({ strokes: [] })
   const [turnSubmitted, setTurnSubmitted] = useState(false)
   const [chains, setChains] = useState([])
-  const [chainIndex, setChainIndex] = useState(0)
-  const [revealedCount, setRevealedCount] = useState(1)
   const [copied, setCopied] = useState(false)
+  const drawingRef = useRef(null)
 
   useEffect(() => {
     const socket = io()
@@ -160,8 +165,6 @@ function App() {
     })
     socket.on('game:results', ({ chains: finalChains }) => {
       setChains(finalChains)
-      setChainIndex(0)
-      setRevealedCount(1)
       setScreen('results')
     })
 
@@ -246,7 +249,7 @@ function App() {
         setError('Añade al menos un trazo antes de entregar.')
         return
       }
-      payload.drawing = drawing
+      payload.drawing = drawingRef.current?.exportDrawing?.() || drawing
     } else {
       if (!guess.trim()) return
       payload.text = guess.trim()
@@ -310,12 +313,13 @@ function App() {
   const me = room?.players.find((player) => player.id === playerId)
   const isHost = room?.hostId === playerId
   const everyoneReady = room?.players.length >= 2 && room.players.every((player) => player.ready)
-  const activeChain = chains[chainIndex]
-  const canReveal = activeChain && revealedCount < activeChain.entries.length
+  const safeChains = Array.isArray(chains)
+    ? chains.filter((chain) => chain && typeof chain === 'object')
+    : []
   const progress = roundInfo ? (secondsLeft / (roundInfo.durationMs / 1000)) * 100 : 0
 
   return (
-    <div className="app-shell min-h-screen overflow-hidden bg-paper text-ink">
+    <div className="app-shell min-h-screen bg-paper text-ink">
       <div className="ambient ambient-one" />
       <div className="ambient ambient-two" />
       <header className="relative z-10 mx-auto flex w-full max-w-7xl items-center justify-between px-5 py-5 sm:px-8 lg:px-12">
@@ -535,7 +539,7 @@ function App() {
               ) : (
                 <form onSubmit={submitTurn}>
                   {turn.kind === 'draw' ? (
-                    <DrawingCanvas key={`draw-${turn.round}`} onChange={setDrawing} />
+                    <DrawingCanvas key={`draw-${turn.round}`} onChange={setDrawing} drawingRef={drawingRef} />
                   ) : (
                     <div className="guess-box">
                       <label className="field-label" htmlFor="guess-input">Tu adivinanza</label>
@@ -562,46 +566,64 @@ function App() {
               <h1>De idea a…<br /><span>¿qué pasó aquí?</span></h1>
               <p className="intro-copy">Cada paso cambió la historia. Veamos cómo terminó.</p>
             </div>
-            {activeChain ? (
-              <div className="gallery-card">
-                <div className="gallery-top">
-                  <div>
-                    <p className="card-kicker">CADENA {chainIndex + 1} DE {chains.length}</p>
-                    <h2>La idea de {activeChain.originalPlayer}</h2>
-                  </div>
-                  <span className="gallery-counter">{revealedCount} <i>/ {activeChain.entries.length}</i></span>
-                </div>
-                <div className="gallery-steps">
-                  {activeChain.entries.slice(0, revealedCount).map((entry, index) => (
-                    <article className="gallery-step" key={`${entry.playerId}-${index}`}>
-                      <div className="step-marker"><span>{index + 1}</span>{index < revealedCount - 1 && <i />}</div>
-                      <div className="step-content">
-                        <div className="step-heading">
-                          <span className={`step-type type-${entry.type}`}>{entry.type === 'phrase' ? 'FRASE' : entry.type === 'drawing' ? 'DIBUJO' : entry.type === 'guess' ? 'ADIVINANZA' : 'OMITIDO'}</span>
-                          <span className="step-player">{entry.playerName}</span>
+            {safeChains.length > 0 ? (
+              <>
+                <div className="results-grid">
+                  {safeChains.map((chain, chainIndex) => {
+                    const entries = Array.isArray(chain.entries) ? chain.entries : []
+                    const originalPlayer = typeof chain.originalPlayer === 'string' && chain.originalPlayer.trim()
+                      ? chain.originalPlayer
+                      : 'Jugador desconocido'
+
+                    return (
+                      <article className="gallery-card" key={chain.id || chainIndex}>
+                        <div className="gallery-top">
+                          <div>
+                            <p className="card-kicker">CADENA {chainIndex + 1} DE {safeChains.length}</p>
+                            <h2>La idea de {originalPlayer}</h2>
+                          </div>
+                          <span className="gallery-counter">{entries.length} <i>pasos</i></span>
                         </div>
-                        {entry.type === 'drawing' ? (
-                          <div className="gallery-drawing"><DrawingCanvas initialDrawing={entry.content} readOnly /></div>
-                        ) : entry.type === 'skipped' ? (
-                          <div className="skipped-card">Este paso se quedó en blanco. La cadena siguió adelante.</div>
-                        ) : (
-                          <p className="gallery-phrase">“{entry.content}”</p>
-                        )}
-                      </div>
-                    </article>
-                  ))}
+                        <div className="gallery-steps">
+                          {entries.length === 0 ? (
+                            <div className="skipped-card">Esta cadena no tiene pasos disponibles.</div>
+                          ) : entries.map((entry, index) => (
+                            <article className="gallery-step" key={`${entry?.playerId || 'paso'}-${index}`}>
+                              <div className="step-marker"><span>{index + 1}</span>{index < entries.length - 1 && <i />}</div>
+                              <div className="step-content">
+                                <div className="step-heading">
+                                  <span className={`step-type type-${entry?.type || 'missing'}`}>{entry?.type === 'phrase' ? 'FRASE' : entry?.type === 'drawing' ? 'DIBUJO' : entry?.type === 'guess' ? 'ADIVINANZA' : entry?.type === 'skipped' ? 'OMITIDO' : 'SIN DATOS'}</span>
+                                  <span className="step-player">{typeof entry?.playerName === 'string' && entry.playerName.trim() ? entry.playerName : 'Jugador desconocido'}</span>
+                                </div>
+                                {!entry ? (
+                                  <div className="skipped-card">Este paso no está disponible.</div>
+                                ) : entry.type === 'drawing' ? (
+                                  entry.content && typeof entry.content === 'object' ? (
+                                    <div className="gallery-drawing"><DrawingCanvas initialDrawing={entry.content} readOnly /></div>
+                                  ) : (
+                                    <div className="skipped-card">Dibujo no disponible.</div>
+                                  )
+                                ) : entry.type === 'skipped' ? (
+                                  <div className="skipped-card">Este paso se quedó en blanco. La cadena siguió adelante.</div>
+                                ) : (
+                                  typeof entry.content === 'string' && entry.content.trim() ? (
+                                    <p className="gallery-phrase">“{entry.content}”</p>
+                                  ) : (
+                                    <div className="skipped-card">Frase no disponible.</div>
+                                  )
+                                )}
+                              </div>
+                            </article>
+                          ))}
+                        </div>
+                      </article>
+                    )
+                  })}
                 </div>
-                <div className="gallery-footer">
-                  <p>{canReveal ? '¿Listos para el siguiente giro?' : '¡Esta cadena ya llegó al final!'}</p>
-                  {canReveal ? (
-                    <button type="button" className="primary-button" onClick={() => setRevealedCount((count) => count + 1)}>Revelar siguiente paso <span aria-hidden="true">↓</span></button>
-                  ) : chainIndex < chains.length - 1 ? (
-                    <button type="button" className="primary-button" onClick={() => { setChainIndex((index) => index + 1); setRevealedCount(1) }}>Siguiente cadena <span aria-hidden="true">↗</span></button>
-                  ) : (
-                    <button type="button" className="primary-button" onClick={returnHome}>Volver al inicio <span aria-hidden="true">↗</span></button>
-                  )}
+                <div className="results-footer">
+                  <button type="button" className="primary-button" onClick={returnHome}>Volver al inicio <span aria-hidden="true">↗</span></button>
                 </div>
-              </div>
+              </>
             ) : (
               <div className="gallery-card empty-results"><span>🎉</span><h2>¡Partida completada!</h2><button className="primary-button" type="button" onClick={returnHome}>Volver al inicio</button></div>
             )}
